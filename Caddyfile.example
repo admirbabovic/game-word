@@ -1,0 +1,12 @@
+# Dodajte ovaj blok u vaš sistemski /etc/caddy/Caddyfile na VPS-u
+# Zamijenite "pokloni.vasadomena.com" vašom stvarnom domenom.
+
+pokloni.vasadomena.com {
+    encode zstd gzip
+
+    # Keširaj statičke Vite assete (JS/CSS sa hash-om), dok SSR HTML i /api ostaju no-store
+    @static path /assets/*
+    header @static Cache-Control "public, max-age=31536000, immutable"
+
+    reverse_proxy 127.0.0.1:2027
+}
