@@ -16,6 +16,7 @@ export class GameError extends Error {
   constructor(
     public readonly code:
       | 'INVALID_NAME'
+      | 'NAME_ALREADY_CLAIMED'
       | 'UNAUTHORIZED'
       | 'SESSION_NOT_FOUND'
       | 'SESSION_CLOSED'
@@ -30,6 +31,11 @@ export class GameError extends Error {
   }
 }
 
+export interface RecipientOption {
+  name: string
+  claimed: boolean
+}
+
 export type FinalOutcome =
   | 'gift_found'
   | 'not_your_gift'
@@ -39,7 +45,7 @@ export type FinalOutcome =
 export type SlugPageState =
   | { kind: 'invalid_slug' }
   | { kind: 'already_claimed' }
-  | { kind: 'needs_name'; recipients: string[] }
+  | { kind: 'needs_name'; recipients: RecipientOption[] }
   | { kind: 'repeat_blocked'; playerName: string }
   | { kind: 'no_words'; playerName: string }
   | {
@@ -78,14 +84,38 @@ interface ActiveSessionRow {
   won: boolean | null
 }
 
-export async function getRecipientNames(): Promise<string[]> {
-  const res = await query<{ name: string }>(
-    'SELECT DISTINCT name FROM gift_slugs ORDER BY name ASC',
+let ensurePlayerUsedPromise: Promise<void> | null = null
+
+async function ensurePlayerUsedColumn(): Promise<void> {
+  if (!ensurePlayerUsedPromise) {
+    ensurePlayerUsedPromise = query(
+      `ALTER TABLE players
+       ADD COLUMN IF NOT EXISTS used SMALLINT NOT NULL DEFAULT 1 CHECK (used IN (0, 1))`,
+    )
+      .then(() => undefined)
+      .catch((err) => {
+        ensurePlayerUsedPromise = null
+        throw err
+      })
+  }
+  await ensurePlayerUsedPromise
+}
+
+export async function getRecipientOptions(): Promise<RecipientOption[]> {
+  await ensurePlayerUsedColumn()
+  const res = await query<{ name: string; claimed: boolean }>(
+    `SELECT
+       g.name,
+       COALESCE(p.used = 1, FALSE) AS claimed
+     FROM (SELECT DISTINCT name FROM gift_slugs) g
+     LEFT JOIN players p ON p.name = g.name
+     ORDER BY g.name ASC`,
   )
-  return res.rows.map((r) => r.name)
+  return res.rows.map((r) => ({ name: r.name, claimed: Boolean(r.claimed) }))
 }
 
 export async function registerPlayer(rawName: string): Promise<string> {
+  await ensurePlayerUsedColumn()
   const normalized = normalizeName(rawName)
   if (!normalized) {
     throw new GameError('INVALID_NAME', 'Molimo odaberite svoje ime.')
@@ -102,12 +132,25 @@ export async function registerPlayer(rawName: string): Promise<string> {
     )
   }
 
-  await query(
-    `INSERT INTO players (name)
-     VALUES ($1)
-     ON CONFLICT (name) DO UPDATE SET updated_at = NOW()`,
+  // Atomic claim: PostgreSQL UNIQUE index + conditional ON CONFLICT guarantees
+  // that even 1ms-apart concurrent clicks can only succeed for ONE user.
+  const claimed = await query<{ name: string }>(
+    `INSERT INTO players (name, used)
+     VALUES ($1, 1)
+     ON CONFLICT (name) DO UPDATE
+       SET used = 1, updated_at = NOW()
+       WHERE players.used = 0
+     RETURNING name`,
     [normalized],
   )
+
+  if (!claimed.rowCount) {
+    throw new GameError(
+      'NAME_ALREADY_CLAIMED',
+      'Ovo ime je već zauzeto. Odaberite drugo ime.',
+      409,
+    )
+  }
 
   return normalized
 }
@@ -134,10 +177,11 @@ export async function loadSlugGameState(
     return { kind: 'already_claimed' }
   }
 
-  const recipients = await getRecipientNames()
+  const recipients = await getRecipientOptions()
   const playerName = rawCookieName ? normalizeName(rawCookieName) : ''
+  const isKnownRecipient = recipients.some((r) => r.name === playerName)
 
-  if (!playerName || !recipients.includes(playerName)) {
+  if (!playerName || !isKnownRecipient) {
     return { kind: 'needs_name', recipients }
   }
 
@@ -152,8 +196,8 @@ export async function loadSlugGameState(
 
     // Ensure player row exists and lock it to serialize concurrent tab loads
     await client.query(
-      `INSERT INTO players (name)
-       VALUES ($1)
+      `INSERT INTO players (name, used)
+       VALUES ($1, 1)
        ON CONFLICT (name) DO NOTHING`,
       [playerName],
     )

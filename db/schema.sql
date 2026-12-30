@@ -17,6 +17,7 @@ CREATE INDEX IF NOT EXISTS idx_gift_slugs_name ON gift_slugs (name);
 CREATE TABLE IF NOT EXISTS players (
   id              SERIAL PRIMARY KEY,
   name            TEXT NOT NULL UNIQUE CHECK (name = lower(btrim(name)) AND btrim(name) <> ''),
+  used            SMALLINT NOT NULL DEFAULT 1 CHECK (used IN (0, 1)),
   last_done_slug  TEXT REFERENCES gift_slugs(slug) ON DELETE SET NULL,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()

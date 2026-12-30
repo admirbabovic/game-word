@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bym_password}
       POSTGRES_DB: ${POSTGRES_DB:-bym_word}
     ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5443}:5442"
+      - "127.0.0.1:${POSTGRES_PORT:-5443}:5432"
     volumes:
       - bym_pgdata:/var/lib/postgresql
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -32,7 +32,7 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: 2027
-      DATABASE_URL: postgresql://${POSTGRES_USER:-bym}:${POSTGRES_PASSWORD:-bym_password}@postgres:5442/${POSTGRES_DB:-bym_word}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-bym}:${POSTGRES_PASSWORD:-bym_password}@postgres:5432/${POSTGRES_DB:-bym_word}
     ports:
       - "127.0.0.1:2027:2027"
 

@@ -3,6 +3,7 @@ import { setCookie } from '@tanstack/react-start/server'
 import {
   BYM_COOKIE_NAME,
   GameError,
+  getRecipientOptions,
   registerPlayer,
 } from '@/server/game-service'
 
@@ -45,13 +46,17 @@ export const Route = createFileRoute('/api/player')({
           )
         } catch (err) {
           if (err instanceof GameError) {
-            return new Response(
-              JSON.stringify({ error: err.message, code: err.code }),
-              {
-                status: err.status,
-                headers: NO_STORE_HEADERS,
-              },
-            )
+            const payload: Record<string, unknown> = {
+              error: err.message,
+              code: err.code,
+            }
+            if (err.code === 'NAME_ALREADY_CLAIMED') {
+              payload.recipients = await getRecipientOptions().catch(() => undefined)
+            }
+            return new Response(JSON.stringify(payload), {
+              status: err.status,
+              headers: NO_STORE_HEADERS,
+            })
           }
           console.error('[POST /api/player]', err)
           return new Response(

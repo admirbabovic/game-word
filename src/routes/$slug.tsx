@@ -10,6 +10,7 @@ import {
   BYM_COOKIE_NAME,
   loadSlugGameState,
   type FinalOutcome,
+  type RecipientOption,
   type SlugPageState,
 } from '@/server/game-service'
 import {
@@ -73,6 +74,9 @@ function SlugGamePage() {
   const [finalOutcome, setFinalOutcome] = useState<FinalOutcome | null>(null)
   const [selectingName, setSelectingName] = useState(false)
   const [nameError, setNameError] = useState<string | null>(null)
+  const [recipientOverrides, setRecipientOverrides] = useState<
+    RecipientOption[] | null
+  >(null)
 
   const finalizedSessionRef = useRef<string | null>(null)
   const toastTimerRef = useRef<number | null>(null)
@@ -91,6 +95,7 @@ function SlugGamePage() {
     setFinalOutcome(null)
     setRevealingRow(null)
     setShakingRow(null)
+    setRecipientOverrides(null)
     finalizedSessionRef.current = null
   }, [initialState])
 
@@ -182,8 +187,15 @@ function SlugGamePage() {
           cache: 'no-store',
           body: JSON.stringify({ name }),
         })
-        const data = (await res.json().catch(() => ({}))) as { error?: string }
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string
+          code?: string
+          recipients?: RecipientOption[]
+        }
         if (!res.ok) {
+          if (Array.isArray(data.recipients)) {
+            setRecipientOverrides(data.recipients)
+          }
           setNameError(data.error || 'Nije moguće sačuvati ime.')
           setSelectingName(false)
           return
@@ -346,7 +358,7 @@ function SlugGamePage() {
       case 'needs_name':
         return {
           type: 'needs_name',
-          recipients: initialState.recipients,
+          recipients: recipientOverrides ?? initialState.recipients,
           submitting: selectingName,
           error: nameError,
         }
@@ -357,7 +369,14 @@ function SlugGamePage() {
       default:
         return null
     }
-  }, [finalOutcome, initialState, nameError, playerName, selectingName])
+  }, [
+    finalOutcome,
+    initialState,
+    nameError,
+    playerName,
+    recipientOverrides,
+    selectingName,
+  ])
 
   return (
     <main className="relative flex h-dvh w-full flex-col justify-between overflow-hidden bg-snow-bg select-none">

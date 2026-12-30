@@ -8,9 +8,15 @@ import {
   XCircle,
 } from 'lucide-react'
 import { formatDisplayName } from '@/shared/bhs-alphabet'
+import type { RecipientOption } from '@/server/game-service'
 
 export type ModalKind =
-  | { type: 'needs_name'; recipients: string[]; submitting: boolean; error: string | null }
+  | {
+      type: 'needs_name'
+      recipients: RecipientOption[]
+      submitting: boolean
+      error: string | null
+    }
   | { type: 'already_claimed' }
   | { type: 'repeat_blocked'; playerName: string }
   | { type: 'invalid_slug' }
@@ -122,20 +128,46 @@ export function GameModal({ modal, onSelectName }: GameModalProps) {
                   Još uvijek nema unesenih imena u bazi podataka.
                 </p>
               ) : (
-                modal.recipients.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    disabled={modal.submitting}
-                    onClick={() => onSelectName?.(name)}
-                    className="flex w-full items-center justify-between border border-ink bg-paper px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-festive-blue hover:text-white active:bg-festive-blue active:text-white disabled:opacity-50"
-                  >
-                    <span>{formatDisplayName(name)}</span>
-                    <span className="text-xs tracking-wider uppercase opacity-70">
-                      Odaberi
-                    </span>
-                  </button>
-                ))
+                <>
+                  {modal.recipients.map(({ name, claimed }) =>
+                    claimed ? (
+                      <button
+                        key={name}
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        className="flex w-full cursor-not-allowed items-center justify-between border border-grid-border bg-snow-bg px-4 py-2.5 text-left text-sm font-semibold text-muted/60"
+                      >
+                        <span className="line-through">
+                          {formatDisplayName(name)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs tracking-wider uppercase">
+                          <Lock className="h-3.5 w-3.5" strokeWidth={2} />
+                          Zauzeto
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        key={name}
+                        type="button"
+                        disabled={modal.submitting}
+                        onClick={() => onSelectName?.(name)}
+                        className="flex w-full items-center justify-between border border-ink bg-paper px-4 py-2.5 text-left text-sm font-semibold text-ink transition-colors hover:bg-festive-blue hover:text-white active:bg-festive-blue active:text-white disabled:opacity-50"
+                      >
+                        <span>{formatDisplayName(name)}</span>
+                        <span className="text-xs tracking-wider uppercase opacity-70">
+                          Odaberi
+                        </span>
+                      </button>
+                    ),
+                  )}
+
+                  {modal.recipients.every((r) => r.claimed) && (
+                    <p className="mt-1 border border-grid-border bg-snow-bg px-3 py-2 text-xs text-muted">
+                      Sva imena su već odabrana.
+                    </p>
+                  )}
+                </>
               )}
 
               {modal.error && (
